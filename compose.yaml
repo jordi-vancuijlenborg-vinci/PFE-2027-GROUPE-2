@@ -1,0 +1,49 @@
+# Déploiement complet : docker compose up --build
+#   App web   -> http://localhost:3000
+#   API       -> http://localhost:8080/api/health
+#   Postgres  -> localhost:5432 (kineline / kineline)
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kineline}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kineline}
+      POSTGRES_DB: ${POSTGRES_DB:-kineline}
+      TZ: Europe/Brussels
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kineline} -d ${POSTGRES_DB:-kineline}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-kineline}:${POSTGRES_PASSWORD:-kineline}@db:5432/${POSTGRES_DB:-kineline}
+      PORT: 8080
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        EXPO_PUBLIC_API_URL: /api
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
